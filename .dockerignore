@@ -1,0 +1,15 @@
+*
+!*.go
+!go.mod
+!go.sum
+!migrations/
+!web/
+!docs/
+docs/*
+!docs/openapi.yaml
+.tools/
+data/
+.git/
+test-results/
+tests/
+.env

@@ -1,0 +1,13 @@
+.tools/
+.env
+data/
+*.db*
+*.exe
+/nunno
+node_modules/
+test-results/
+*.zip
+*.mmdb
+*.log
+*.pem
+coverage.out

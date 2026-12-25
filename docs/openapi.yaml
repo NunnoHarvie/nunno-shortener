@@ -1,0 +1,79 @@
+openapi: 3.0.3
+info: {title: Nunno Shortener, version: 0.1.0}
+servers:
+  - url: /api/v1
+security:
+  - key: []
+components:
+  securitySchemes:
+    key: {type: http, scheme: bearer}
+  parameters:
+    id: {name: id, in: path, required: true, schema: {type: integer}}
+  schemas:
+    Link:
+      type: object
+      properties:
+        Alias: {type: string}
+        Dest: {type: string, format: uri}
+        Enabled: {type: boolean}
+        Cap: {type: integer}
+        Rules: {type: array, items: {type: object}}
+        Variants: {type: array, items: {type: object}}
+paths:
+  /links:
+    get:
+      parameters:
+        - {name: page, in: query, schema: {type: integer}}
+      responses: {'200': {description: List}}
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Link'}
+      responses: {'201': {description: Created}}
+  /links/{id}:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get:
+      responses: {'200': {description: Detail}}
+    patch:
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Link'}
+      responses: {'200': {description: Updated}}
+    delete:
+      responses: {'200': {description: Trashed}}
+  /links/{id}/rules:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get:
+      responses: {'200': {description: Rules}}
+    put:
+      requestBody:
+        content:
+          application/json:
+            schema: {type: array, items: {type: object}}
+      responses: {'200': {description: Saved}}
+  /links/{id}/qr:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get:
+      responses: {'200': {description: QR image}}
+  /analytics:
+    get:
+      responses: {'200': {description: Aggregate and recent events}}
+  /links/{id}/analytics:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get:
+      responses: {'200': {description: Report}}
+  /links/{id}/enable:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      responses: {'200': {description: Updated}}
+  /links/{id}/disable:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      responses: {'200': {description: Updated}}
+  /links/{id}/restore:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      responses: {'200': {description: Updated}}

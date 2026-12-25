@@ -1,0 +1,39 @@
+{{define "dashboard"}}{{template "head" .}}<body><div class="shell"><aside id="nav"><a href="/admin">{{template "brand" .}}</a><nav>
+{{range $group:=split "Workspace Alat Sistem"}}<small>{{$group}}</small>
+{{if eq $group "Workspace"}}{{range $k:=split "home links analytics live"}}{{template "navitem" (nav $k $.Tab)}}{{end}}
+{{else if eq $group "Alat"}}{{range $k:=split "qr tools bio monitor integrations"}}{{template "navitem" (nav $k $.Tab)}}{{end}}
+{{else}}{{range $k:=split "system backups audit security settings"}}{{template "navitem" (nav $k $.Tab)}}{{end}}{{end}}{{end}}</nav>
+<div class="account"><span class="initial">N</span><div><strong>{{.User}}</strong><small>Administrator</small></div><form method="post">{{template "csrf" .}}<button class="plain" name="op" value="logout" title="Keluar" aria-label="Keluar">{{template "icon" "exit"}}</button></form></div></aside>
+<div class="workspace"><header><button class="plain mobile" data-menu aria-label="Navigasi">☰</button><span class="crumb">{{template "icon" "home"}} <span>/</span> {{.Title}}</span><div class="push"></div><button data-theme class="plain" title="Ganti tema" aria-label="Ganti tema">{{template "icon" "moon"}}</button><a href="/admin/edit" class="button primary">＋ Tautan baru</a></header>
+<main class="content"><div class="spread"><h1>{{.Title}}</h1>{{if or (eq .Tab "") (eq .Tab "analytics")}}<form><select name="days" data-submit aria-label="Rentang waktu">{{range $i:=split "7 30 90 1"}}<option value="{{$i}}" {{if eq ($.Q.Get "days") $i}}selected{{end}}>{{$i}} hari terakhir</option>{{end}}</select><noscript><button>Lihat</button></noscript></form>{{end}}</div>
+{{if .Q.Get "ok"}}<div class="toast" role="status">Perubahan disimpan</div>{{end}}{{template "message" .}}
+{{if eq .Tab ""}}{{template "overview" .}}
+{{else if eq .Tab "links"}}{{template "links" .}}
+{{else if eq .Tab "edit"}}{{template "edit" .}}
+{{else if eq .Tab "analytics"}}{{template "analytics" .}}
+{{else if eq .Tab "live"}}<section id="live"><h2><i></i> 40 akses terakhir</h2>{{template "recent" .Recent}}</section>
+{{else if eq .Tab "tools"}}{{template "tools" .}}
+{{else if eq .Tab "bio"}}{{template "bio" .}}
+{{else if eq .Tab "qr"}}{{template "qr" .}}
+{{else if eq .Tab "monitor"}}{{template "monitor" .}}
+{{else if eq .Tab "integrations"}}{{template "integrations" .}}
+{{else if eq .Tab "security"}}{{template "security" .}}
+{{else if eq .Tab "settings"}}{{template "settings" .}}
+{{else if eq .Tab "backups"}}{{template "backups" .}}
+{{else if eq .Tab "audit"}}{{template "audit" .}}
+{{else if eq .Tab "system"}}<section class="grid">{{range $k,$v:=.Stats}}<div><small>{{$k}}</small><h2>{{$v}}</h2></div>{{end}}</section><section><h2>Dugaan anomali</h2>{{range .Alerts}}<p>{{stamp .ts}} · {{.resource}}</p>{{else}}Belum ada sinyal.{{end}}</section>{{end}}
+</main></div></div></body></html>{{end}}
+{{define "navitem"}}<a href="/admin{{if .Key}}/{{.Key}}{{end}}" {{if .Active}}aria-current="page"{{end}}>{{template "icon" .Icon}}{{.Label}}</a>{{end}}
+{{define "domains"}}{{range .Hosts}}<option {{if and $.L (eq $.L.Domain .)}}selected{{end}}>{{.}}</option>{{end}}{{end}}
+{{define "pager"}}<div class="row">{{if gt .Page 1}}<a href="{{param .Q "page" (fmt (plus .Page -1))}}">← Kembali</a>{{end}} Halaman {{.Page}} {{if .More}}<a href="{{param .Q "page" (fmt (plus .Page 1))}}">Berikutnya →</a>{{end}}</div>{{end}}
+{{define "overview"}}
+<form class="quick" method="post">{{template "csrf" .}}{{template "icon" "links"}}<input type="url" name="dest" required placeholder="Tempel URL tujuan untuk dipersingkat" aria-label="URL tujuan"><select name="domain" aria-label="Domain">{{template "domains" .}}</select><button class="primary" name="op" value="quick">Persingkat →</button></form>
+<section class="numbers">{{template "metric" (metric "links" "Total tautan" .Total)}}{{template "metric" (metric "active" "Tautan aktif" .Active)}}{{template "metric" (metric "click" "Klik periode ini" .R.Clicks)}}{{template "metric" (metric "people" "Estimasi unik" .R.Unique)}}</section>
+<div class="columns"><section>{{template "chart" .R}}</section><section><h2>Sumber teratas</h2>{{template "bars" .R.Groups.source}}</section></div>
+<section><div class="spread"><h2>Tautan teratas</h2><a href="/admin/links">Semua tautan →</a></div>{{template "top" .R.Top}}</section>
+<section><div class="spread"><h2>Aktivitas terbaru</h2><a href="/admin/live">Lihat langsung →</a></div>{{template "recent" .R.Recent}}</section><small>Total kumulatif {{.Clicks}} klik pada tautan di luar sampah.</small>{{end}}
+{{define "metric"}}<div><span>{{template "icon" .Icon}}{{.Label}}</span><strong>{{.Value}}</strong></div>{{end}}
+{{define "chart"}}<div class="spread"><h2>Tren klik</h2><small>Sebelumnya {{.Previous}}</small></div><div class="legend"><i></i>Klik <i></i>Estimasi unik</div><div data-chart="{{json .Series}}" aria-label="Grafik klik dan estimasi unik">{{if not .Series}}<p class="empty">Belum ada klik pada periode ini.</p>{{end}}</div>{{end}}
+{{define "bars"}}<div class="bars">{{if .}}{{$peak:=(index . 0).n}}{{range .}}<div><span>{{.label}}</span><b>{{.n}}</b><progress value="{{.n}}" max="{{$peak}}"></progress></div>{{end}}{{else}}<p class="empty">Belum ada data.</p>{{end}}</div>{{end}}
+{{define "top"}}<div class="scroll"><table><thead><tr><th>Tautan pendek</th><th>Klik</th><th>Est. unik</th><th></th></tr></thead><tbody>{{range .}}<tr><td><a href="/admin/edit?id={{.link}}">/{{.label}}</a></td><td>{{.n}}</td><td>{{.u}}</td><td><a href="/admin/analytics?link={{.link}}">Analitik ↗</a></td></tr>{{else}}<tr><td colspan="4" class="empty">Tautan yang diklik akan tampil di sini.</td></tr>{{end}}</tbody></table></div>{{end}}
+{{define "recent"}}<div class="scroll"><table><thead><tr>{{range split "Waktu Tautan Lokasi Perangkat Browser OS Sumber Jenis Domain HTTP"}}<th>{{.}}</th>{{end}}</tr></thead><tbody>{{range .}}<tr><td>{{stamp .ts}}</td><td>/{{.alias}}</td><td>{{.city}} {{.country}}</td><td>{{.device}}</td><td>{{.browser}}</td><td>{{.os}}</td><td>{{.source}}</td><td>{{.kind}}</td><td>{{.domain}}</td><td>{{.result}}</td></tr>{{else}}<tr><td colspan="10" class="empty">Belum ada aktivitas.</td></tr>{{end}}</tbody></table></div>{{end}}
