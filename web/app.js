@@ -23,7 +23,7 @@ all('form[method=post]').forEach(f=>f.addEventListener('submit',e=>{
 function toast(msg){const t=document.createElement('div');t.className='toast';t.role='status';t.textContent=msg;document.body.append(t);setTimeout(()=>t.remove(),2500)}
 setTimeout(()=>$('.toast')?.remove(),2600);
 async function copy(s){try{await navigator.clipboard.writeText(s);toast('Disalin')}catch{prompt('Salin URL',s)}}
-all('[data-copy]').forEach(b=>b.onclick=()=>copy(b.dataset.copy));
+all('[data-copy]').forEach(b=>b.onclick=()=>copy(b.dataset.alias?new URL(b.dataset.copy).protocol+'//'+$('#copy-domain').value+'/'+b.dataset.alias:b.dataset.copy));
 const live=$('#live');
 if(live)setInterval(async()=>{if(document.hidden)return;try{const r=await fetch(location.href);if(r.redirected)return location.reload();const page=new DOMParser().parseFromString(await r.text(),'text/html');const t=page.querySelector('#live tbody');if(t)live.querySelector('tbody').replaceWith(t)}catch{}},8000);
 const qr=$('#qr');
@@ -39,3 +39,52 @@ if(utm){
 if($('#dest')&&!$('#dest').value&&sessionStorage.campaign){$('#dest').value=sessionStorage.campaign;sessionStorage.removeItem('campaign')}
 const editor=$('.editor');
 if(editor)editor.oninput=()=>{const card=$('.preview');card.querySelector('b').textContent=editor.elements.previewtitle.value||editor.elements.title.value;card.querySelector('p').textContent=editor.elements.description.value;card.querySelector('small').textContent=editor.elements.domain.value};
+// Keep plain JSON as a no-script fallback. The editor serializes every input change.
+function builder(area,variant){
+ const model=JSON.parse(area.value||'[]')||[],root=document.createElement('div');
+ const raw=area.closest('label');raw.before(root);raw.hidden=true;root.className='builder stack';
+ const node=(parent,tag,text='',cls='')=>{const el=document.createElement(tag);el.textContent=text;el.className=cls;parent.append(el);return el};
+ const sync=()=>area.value=JSON.stringify(model);
+ const btn=(parent,label,fn)=>{const b=node(parent,'button',label);b.type='button';b.onclick=()=>{fn();draw();sync()};return b};
+ const field=(parent,obj,key,name,type='text',options=[])=>{
+ const wrap=node(parent,'label',name);
+ const input=node(wrap,options.length?'select':'input');
+ options.forEach(opt=>node(input,'option',opt));
+ if(!options.length)input.type=type;
+ if(type==='checkbox')input.checked=!!obj[key];else{input.value=obj[key]??'';input.required=true}
+ if(type==='number'){input.min=1;input.max=100}
+ if(key==='Field')input.setAttribute('list','fields');
+ input.oninput=()=>{obj[key]=type==='checkbox'?input.checked:type==='number'?Number(input.value):input.value;sync()};
+ };
+ const draw=()=>{
+ root.replaceChildren();
+ node(root,'h2',variant?'Varian A/B · bobot aktif 100%':'Aturan redirect');
+ model.forEach((item,i)=>{
+ const box=node(root,'div','','stack rule');
+ const head=node(box,'div','','row');node(head,'b','#'+(i+1));
+ if(i)btn(head,'↑ Naik',()=>model.splice(i-1,0,model.splice(i,1)[0]));
+ if(i+1<model.length)btn(head,'↓ Turun',()=>model.splice(i+1,0,model.splice(i,1)[0]));
+ btn(head,'Hapus',()=>model.splice(i,1));field(head,item,'Disabled','Nonaktif','checkbox');
+ const group=node(box,'div','','grid');
+ field(group,item,'Name','Nama');field(group,item,'URL','Tujuan','url');
+ if(variant)field(group,item,'Weight','Bobot (%)','number');
+ else{
+ field(group,item,'Op','Operator','text',['AND','OR']);
+ item.Conditions.forEach((condition,j)=>{
+ const line=node(box,'div','','row');
+ field(line,condition,'Field','Sinyal');field(line,condition,'Value','Nilai');
+ if(item.Conditions.length>1)btn(line,'Hapus kondisi',()=>item.Conditions.splice(j,1))
+ });
+ btn(box,'＋ Kondisi',()=>item.Conditions.push({Field:'device',Value:''}));
+ }
+ });
+ btn(root,variant?'＋ Varian':'＋ Aturan',()=>model.push(variant?{Name:'',URL:'',Weight:50}:{Name:'',URL:'',Op:'AND',Conditions:[{Field:'os',Value:''}]}));
+ };
+ draw();
+}
+if(editor){
+ const options=document.createElement('datalist');options.id='fields';
+ 'os country region device browser language app source domain day time date query.nama utm_source utm_medium utm_campaign utm_content utm_term utm_id'.split(' ').forEach(s=>options.append(new Option(s)));
+ editor.append(options);
+ builder(editor.elements.rules,false);builder(editor.elements.variants,true);
+}

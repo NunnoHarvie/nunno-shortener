@@ -19,6 +19,11 @@ func (a *app) action(w http.ResponseWriter, r *http.Request, d page, user string
 	tab := d["Tab"].(string)
 	bad := errors.New("Periksa kembali data formulir")
 	var e error
+	for _, key := range []string{"starts", "ends", "expstart", "expend", "expires"} {
+		if f(key) != "" && a.parse(f(key)) <= 0 {
+			return "", bad
+		}
+	}
 	next := "/admin/" + tab
 	switch op {
 	case "logout":
@@ -47,6 +52,9 @@ func (a *app) action(w http.ResponseWriter, r *http.Request, d page, user string
 			l.Folder = f("folder")
 			l.Enabled = f("enabled") != ""
 			l.Fav = f("fav") != ""
+			if f("cap") != "" && !digits.MatchString(f("cap")) {
+				return "", bad
+			}
 			l.Redirect = int(integer(f("redirect")))
 			l.Cap = integer(f("cap"))
 			l.Starts = a.parse(f("starts"))
@@ -74,8 +82,11 @@ func (a *app) action(w http.ResponseWriter, r *http.Request, d page, user string
 				return "", errors.New("Format JSON tidak valid")
 			}
 			if op == "simulate" {
+				if f("password") != "" || f("clear") != "" {
+					return "", errors.New("Uji aturan sebelum mengubah kata sandi")
+				}
 				if l.Alias == "" {
-					l.Alias = "simulation"
+					l.Alias = randomAlias(a.aliasLen)
 				}
 				if e = a.validate(l); e != nil {
 					return "", e

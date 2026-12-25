@@ -18,7 +18,7 @@ import (
 
 type page map[string]any
 
-var titles = map[string]string{"": "Ringkasan", "links": "Tautan", "edit": "Editor tautan", "analytics": "Analitik", "live": "Aktivitas langsung", "tools": "Alat", "bio": "Halaman bio", "monitor": "Kesehatan tautan", "integrations": "Integrasi", "security": "Keamanan", "settings": "Pengaturan", "system": "Status sistem", "backups": "Cadangan", "audit": "Log audit", "qr": "Kode QR"}
+var titles = map[string]string{"": "Ringkasan", "links": "Tautan", "edit": "Editor tautan", "analytics": "Analitik", "live": "Aktivitas langsung", "tools": "UTM & CSV", "bio": "Halaman bio", "monitor": "Kesehatan tautan", "integrations": "Integrasi", "security": "Keamanan", "settings": "Pengaturan", "system": "Status sistem", "backups": "Cadangan", "audit": "Log audit", "qr": "Kode QR"}
 
 func (a *app) templates() *template.Template {
 	return template.Must(template.New("").Funcs(template.FuncMap{
@@ -60,6 +60,8 @@ func (a *app) render(w http.ResponseWriter, r *http.Request, name string, d page
 	if r != nil {
 		d["CSRF"] = a.csrf(w, r)
 		d["Q"] = r.URL.Query()
+		d["Retention"] = a.retention
+		d["Enabled"] = a.analytics
 		d["Origin"] = a.scheme + "://" + r.Host
 	}
 	d["Brand"] = a.brand.Load()
@@ -119,6 +121,7 @@ func (a *app) dashboard(w http.ResponseWriter, r *http.Request) {
 		d["Active"] = a.count("select count(*) from links where deleted=0 AND enabled AND starts<=unixepoch() AND (ends=0 OR ends>unixepoch()) AND (cap=0 OR cap>used)")
 		d["Clicks"] = a.count("select coalesce(sum(clicks),0) from links where deleted=0")
 		d["R"] = a.report(q, false)
+		d["Daily"] = a.dailyStats()
 	case "links":
 		items, n := a.listing(q)
 		d["Items"] = items
@@ -177,6 +180,7 @@ func (a *app) dashboard(w http.ResponseWriter, r *http.Request) {
 		d["Items"], _ = a.listing(q)
 		d["More"] = a.count("select count(*) from links where deleted=0") > int64(pageNum(q)*25)
 		d["Interval"] = a.interval
+		d["Health"] = a.healthChecks
 	case "openapi":
 		b, _ := files.ReadFile("docs/openapi.yaml")
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -235,7 +239,7 @@ func (a *app) metrics() map[string]any {
 		return nil
 	})
 	st, _ := os.Stat(a.path)
-	return map[string]any{"Versi": version, "Go": runtime.Version(), "Uptime": up.Round(time.Second), "Heap MiB": m.Alloc >> 20, "CPU / RSS": "N/A", "Goroutine": runtime.NumGoroutine(), "Penyimpanan MiB": size >> 20, "SQLite KiB": st.Size() >> 10, "Tautan": a.count("select count(*) from links"), "Event": a.count("select count(*) from events"), "Request/detik": fmt.Sprintf("%.2f", float64(a.requests.Load())/up.Seconds()), "Redirect rata-rata µs": a.nanos.Load() / max(1, a.redirects.Load()) / 1000, "Cache hit": a.hits.Load(), "Error internal": a.errors.Load(), "Antrean analitik": len(a.queue), "Event hilang": a.dropped.Load(), "Batch": a.batches.Load(), "Worker analitik": a.date(a.workerTick.Load()), "Webhook pending": a.count("select count(*) from deliveries where due>0") + int64(len(a.jobs)), "Webhook hilang": a.lostHooks.Load(), "Backup": a.date(a.count("select coalesce(max(ts),0) from backups")), "Pemeriksaan": a.date(a.count("select coalesce(max(checked),0) from links")), "City": geoInfo(a.city), "ASN": geoInfo(a.asn)}
+	return map[string]any{"Versi": version, "Go": runtime.Version(), "Uptime": up.Round(time.Second), "Heap MiB": m.Alloc >> 20, "CPU cgroup": a.cpuLoad(), "RSS": rss(), "Worker webhook": a.date(a.hookTick.Load()), "Worker monitor": a.date(a.checkTick.Load()), "Worker perawatan": a.date(a.maintenanceTick.Load()), "Error internal (%)": fmt.Sprintf("%.3f", 100*float64(a.errors.Load())/float64(max(1, a.requests.Load()))), "Goroutine": runtime.NumGoroutine(), "Penyimpanan MiB": size >> 20, "SQLite KiB": st.Size() >> 10, "Tautan": a.count("select count(*) from links"), "Event": a.count("select count(*) from events"), "Request/detik": fmt.Sprintf("%.2f", float64(a.requests.Load())/up.Seconds()), "Redirect rata-rata µs": a.nanos.Load() / max(1, a.redirects.Load()) / 1000, "Cache hit": a.hits.Load(), "Error internal": a.errors.Load(), "Antrean analitik": len(a.queue), "Event hilang": a.dropped.Load(), "Batch": a.batches.Load(), "Worker analitik": a.date(a.workerTick.Load()), "Webhook pending": a.count("select count(*) from deliveries where due>0") + int64(len(a.jobs)), "Webhook hilang": a.lostHooks.Load(), "Backup": a.date(a.count("select coalesce(max(ts),0) from backups")), "Pemeriksaan": a.date(a.count("select coalesce(max(checked),0) from links")), "City": geoInfo(a.city), "ASN": geoInfo(a.asn)}
 }
 
 func nav(key, tab string) page {
@@ -247,4 +251,33 @@ func nav(key, tab string) page {
 }
 func metric(icon, label string, value any) page {
 	return page{"Icon": icon, "Label": label, "Value": value}
+}
+func cpuMicros() int64 {
+	v, _ := os.ReadFile("/sys/fs/cgroup/cpu.stat")
+	for _, line := range strings.Split(string(v), "\n") {
+		if s, ok := strings.CutPrefix(line, "usage_usec "); ok {
+			return integer(s)
+		}
+	}
+	return 0
+}
+func (a *app) cpuLoad() string {
+	if a.cpuBase <= 0 {
+		return "N/A"
+	}
+	return fmt.Sprintf("%.1f%%", float64(cpuMicros()-a.cpuBase)/1e4/time.Since(a.started).Seconds())
+}
+func rss() string {
+	v, _ := os.ReadFile("/proc/self/status")
+	for _, line := range strings.Split(string(v), "\n") {
+		if s, ok := strings.CutPrefix(line, "VmRSS:"); ok {
+			return strings.TrimSpace(s)
+		}
+	}
+	return "N/A"
+}
+func (a *app) dailyStats() row {
+	t := time.Now().In(a.loc)
+	date := func(n int) string { return t.AddDate(0, 0, -n).Format("2006-01-02") }
+	return a.query("select coalesce(sum(hits*(day=?)),0) today,coalesce(sum(hits*(day=?)),0) yesterday,coalesce(sum(hits*(day>=?)),0) week,coalesce(sum(hits),0) month from daily where day>=?", date(0), date(1), date(6), date(29))[0]
 }

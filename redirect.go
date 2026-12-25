@@ -54,7 +54,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == "GET" || r.Method == "HEAD" {
-		if strings.HasPrefix(p, "/assets/") && slices.Contains([]string{"style.css", "app.js", "mark.svg", "world.json", "plot.js", "font.woff2"}, strings.TrimPrefix(p, "/assets/")) {
+		if strings.HasPrefix(p, "/assets/") && slices.Contains([]string{"style.css", "app.js", "mark.svg", "world.json", "plot.js"}, strings.TrimPrefix(p, "/assets/")) {
 			h.Set("Cache-Control", "public,max-age=3600")
 			assets.ServeHTTP(w, r)
 			return
@@ -90,6 +90,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p == "/login" || p == "/admin" || strings.HasPrefix(p, "/admin/") {
+		h.Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'")
 		if !strings.EqualFold(r.Host, a.admin) {
 			a.fail(w, 403, "Gunakan domain admin")
 			return
@@ -254,7 +255,9 @@ func (a *app) redirect(w http.ResponseWriter, r *http.Request, alias string) {
 		if l.Fallback != "" && a.destination(l.Fallback) {
 			w.Header().Set("Location", l.Fallback)
 			w.WriteHeader(302)
-			a.enqueue(a.event(r, l.ID, 302, l.Fallback, "fallback", ""))
+			if r.Method != "HEAD" {
+				a.enqueue(a.event(r, l.ID, 302, l.Fallback, "fallback", ""))
+			}
 			return
 		}
 		a.fail(w, 410, msg)
@@ -276,7 +279,10 @@ func (a *app) redirect(w http.ResponseWriter, r *http.Request, alias string) {
 		}
 		return
 	}
-	scope := fmt.Sprint(l.ID, "|", l.pass)
+	scope := ""
+	if l.pass != "" {
+		scope = fmt.Sprint(l.ID, "|", l.pass)
+	}
 	locked := l.pass != "" && !a.granted(r, "access", scope)
 	if locked || l.Cap == 1 {
 		d := page{"Locked": locked, "Once": l.Cap == 1}
@@ -311,10 +317,29 @@ func (a *app) redirect(w http.ResponseWriter, r *http.Request, alias string) {
 	e := a.event(r, l.ID, l.Redirect, l.Dest, "", "")
 	target := l.Dest
 	if len(l.Rules) > 0 || len(l.Variants) > 0 {
-		if len(l.Rules) > 0 {
-			a.enrich(&e)
+		signals := e
+		signals.Target = ""
+		var geoNeeded, clientNeeded bool
+		for _, rule := range l.Rules {
+			if !rule.Disabled {
+				for _, c := range rule.Conditions {
+					switch c.Field {
+					case "country", "region":
+						geoNeeded = true
+					case "app", "browser", "device", "os", "source":
+						clientNeeded = true
+					}
+				}
+			}
 		}
-		target = a.choose(l, &e, r.URL.Query())
+		if clientNeeded {
+			a.clientSignals(&signals)
+		}
+		if geoNeeded {
+			a.locate(&signals)
+		}
+		target = a.choose(l, &signals, r.URL.Query())
+		e.Rule, e.Variant = signals.Rule, signals.Variant
 	}
 	if target == l.Dest && l.AutoFallback && l.Failures >= 3 && l.Fallback != "" {
 		target = l.Fallback
@@ -362,4 +387,3 @@ func (a *app) redirect(w http.ResponseWriter, r *http.Request, alias string) {
 		a.enqueue(e)
 	}
 }
-

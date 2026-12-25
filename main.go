@@ -65,7 +65,7 @@ type config struct {
 	hosts, blocked                                                                                                            []string
 	proxies                                                                                                                   []netip.Prefix
 	loc                                                                                                                       *time.Location
-	secure, maintenance, analytics, backup                                                                                    bool
+	secure, maintenance, analytics, backup, healthChecks                                                                      bool
 	retention, auditDays, backupDays, backupHours, aliasLen, cacheSize, interval, timeout, threshold, milestone, sessionHours int
 }
 type stats struct{ requests, errors, redirects, nanos, dropped, hits, lostHooks, batches, workerTick atomic.Int64 }
@@ -85,15 +85,18 @@ type app struct {
 	city, asn *mm.Reader
 	started   time.Time
 	stats
-	brand             atomic.Pointer[Brand]
-	tpl               *template.Template
-	saving, reporting atomic.Bool
-	wg                sync.WaitGroup
+	brand                                atomic.Pointer[Brand]
+	tpl                                  *template.Template
+	saving, reporting                    atomic.Bool
+	reports                              chan struct{}
+	cpuBase                              int64
+	checkTick, hookTick, maintenanceTick atomic.Int64
+	wg                                   sync.WaitGroup
 }
 type Brand struct{ Name, Logo, Icon, Color, Title, Image string }
 
 func loadConfig() config {
-	c := config{base: strings.TrimSuffix(os.Getenv("APP_BASE_URL"), "/"), hosts: list(os.Getenv("APP_ALLOWED_HOSTS")), path: env("DATABASE_PATH", "data/nunno.db"), port: env("APP_PORT", "8080"), secret: os.Getenv("SESSION_SECRET"), key: os.Getenv("ENCRYPTION_KEY"), salt: os.Getenv("ANALYTICS_HASH_SECRET"), blocked: list(os.Getenv("BLOCKED_DOMAINS")), analytics: flag("ANALYTICS_ENABLED", true), backup: flag("BACKUP_ENABLED", true), maintenance: flag("MAINTENANCE", false), retention: num("ANALYTICS_RETENTION_DAYS", 90), auditDays: num("AUDIT_RETENTION_DAYS", 180), backupDays: num("BACKUP_RETENTION_DAYS", 7), backupHours: num("BACKUP_INTERVAL_HOURS", 24), aliasLen: num("ALIAS_LENGTH", 7), cacheSize: num("CACHE_SIZE", 4096), interval: num("HEALTH_INTERVAL_MIN", 60), timeout: num("OUTBOUND_TIMEOUT_SEC", 8), threshold: num("ANOMALY_THRESHOLD", 100), milestone: num("CLICK_MILESTONE", 1000), sessionHours: num("SESSION_HOURS", 12)}
+	c := config{base: strings.TrimSuffix(os.Getenv("APP_BASE_URL"), "/"), hosts: list(os.Getenv("APP_ALLOWED_HOSTS")), path: env("DATABASE_PATH", "data/nunno.db"), port: env("APP_PORT", "8080"), secret: os.Getenv("SESSION_SECRET"), key: os.Getenv("ENCRYPTION_KEY"), salt: os.Getenv("ANALYTICS_HASH_SECRET"), blocked: list(os.Getenv("BLOCKED_DOMAINS")), analytics: flag("ANALYTICS_ENABLED", true), backup: flag("BACKUP_ENABLED", true), healthChecks: flag("HEALTH_ENABLED", true), maintenance: flag("MAINTENANCE", false), retention: num("ANALYTICS_RETENTION_DAYS", 90), auditDays: num("AUDIT_RETENTION_DAYS", 180), backupDays: num("BACKUP_RETENTION_DAYS", 7), backupHours: num("BACKUP_INTERVAL_HOURS", 24), aliasLen: num("ALIAS_LENGTH", 7), cacheSize: num("CACHE_SIZE", 4096), interval: num("HEALTH_INTERVAL_MIN", 60), timeout: num("OUTBOUND_TIMEOUT_SEC", 8), threshold: num("ANOMALY_THRESHOLD", 100), milestone: num("CLICK_MILESTONE", 1000), sessionHours: num("SESSION_HOURS", 12)}
 	u, e := url.Parse(c.base)
 	check(e)
 	c.scheme = u.Scheme
@@ -106,6 +109,14 @@ func loadConfig() config {
 		v, e := url.Parse("https://" + h)
 		if e != nil || v.Host != h || v.Hostname() == "" || strings.Contains(h, "*") {
 			panic("Invalid host")
+		}
+	}
+	if c.timeout > 60 || c.sessionHours > 720 || c.cacheSize > 100000 || num("QUEUE_SIZE", 4096) > 32768 {
+		panic("Timeout, session, cache or queue exceeds bounds")
+	}
+	for _, s := range []string{c.key, c.salt, c.secret} {
+		if strings.TrimSpace(s) == "" || strings.Count(s, s[:1]) == len(s) {
+			panic("Use independently generated secrets")
 		}
 	}
 	if len(c.key) < 32 || len(c.secret) < 32 || len(c.salt) < 32 || c.key == c.secret || c.secret == c.salt || c.key == c.salt {
@@ -144,25 +155,26 @@ func openApp(c config) *app {
 	for _, d := range []string{"uploads", "backups", "geoip"} {
 		check(os.MkdirAll(filepath.Join(c.dir, d), 0700))
 	}
-	a := &app{config: c, db: database(c.path), started: time.Now(), buckets: map[string]bucket{}, cache: map[string]*Link{}, queue: make(chan event, num("QUEUE_SIZE", 4096)), jobs: make(chan notice, 256), inspect: make(chan int64, 128)}
+	a := &app{config: c, reports: make(chan struct{}, 2), cpuBase: cpuMicros(), db: database(c.path), started: time.Now(), buckets: map[string]bucket{}, cache: map[string]*Link{}, queue: make(chan event, num("QUEUE_SIZE", 4096)), jobs: make(chan notice, 256), inspect: make(chan int64, 128)}
 	var mode string
 	check(a.db.QueryRow("pragma journal_mode=WAL").Scan(&mode))
 	if mode != "wal" {
 		panic("WAL required")
 	}
-	switch a.count("pragma user_version") {
-	case 0:
-		b, e := files.ReadFile("migrations/001.sql")
+	schema := a.count("pragma user_version")
+	if schema > 2 {
+		panic("Unsupported schema")
+	}
+	for version := schema + 1; version <= 2; version++ {
+		b, e := files.ReadFile(fmt.Sprintf("migrations/%03d.sql", version))
 		check(e)
 		tx, e := a.db.Begin()
 		check(e)
-		defer tx.Rollback()
-		_, e = tx.Exec(string(b))
-		check(e)
+		if _, e = tx.Exec(string(b)); e != nil {
+			tx.Rollback()
+			check(e)
+		}
 		check(tx.Commit())
-	case 1:
-	default:
-		panic("Unsupported schema")
 	}
 	if a.count("select count(*) from admin") == 0 {
 		name, pass := os.Getenv("ADMIN_USERNAME"), os.Getenv("ADMIN_INITIAL_PASSWORD")
@@ -202,7 +214,22 @@ func (a *app) close() {
 }
 func (a *app) workers(ctx context.Context) {
 	for _, f := range []func(context.Context){a.collect, a.deliver, a.maintain, a.monitor} {
-		a.wg.Go(func() { f(ctx) })
+		a.wg.Go(func() {
+			for ctx.Err() == nil {
+				func() {
+					defer func() {
+						if recover() != nil {
+							a.errors.Add(1)
+							slog.Error("background worker failed")
+						}
+					}()
+					f(ctx)
+				}()
+				if ctx.Err() == nil {
+					time.Sleep(2 * time.Second)
+				}
+			}
+		})
 	}
 }
 func initialize() {

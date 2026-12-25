@@ -20,6 +20,17 @@ components:
         Rules: {type: array, items: {type: object}}
         Variants: {type: array, items: {type: object}}
 paths:
+  /import:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/Link'}}
+      responses: {'200': {description: Results by input index}}
+  /export:
+    get:
+      responses: {'200': {description: CSV export}}
   /links:
     get:
       parameters:

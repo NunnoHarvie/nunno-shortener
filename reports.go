@@ -41,10 +41,10 @@ func (a *app) query(q string, args ...any) rows {
 }
 
 type report struct {
-	From, To, Step                                        string
-	Clicks, Unique, Returning, Humans, Previous, Previews int64
-	Series, Top, Recent, Heat                             rows
-	Groups                                                map[string]rows
+	From, To, Step                                             string
+	Clicks, Unique, Returning, Humans, Previous, Previews, New int64
+	Series, Top, Recent, Heat                                  rows
+	Groups                                                     map[string]rows
 }
 
 func (a *app) date(t int64) string {
@@ -82,6 +82,8 @@ func (a *app) period(q url.Values) (int64, int64) {
 	return from, end
 }
 func (a *app) report(q url.Values, full bool) report {
+	a.reports <- struct{}{}
+	defer func() { <-a.reports }()
 	from, to := a.period(q)
 	format := func(t int64) string { return time.Unix(t, 0).In(a.loc).Format("2006-01-02") }
 	rep := report{From: format(from), To: format(to - 1), Groups: map[string]rows{}}
@@ -107,6 +109,9 @@ func (a *app) report(q url.Values, full bool) report {
 	where += " AND result>=300"
 	rep.Previous = a.count("select count(*)"+where, append([]any{from - (to - from), from}, args[2:]...)...)
 	check(a.db.QueryRow("select coalesce(sum(n),0),count(*),coalesce(sum(n>1),0),coalesce(sum(h),0) from (select visitor,count(*) n,sum(kind='Human') h"+where+" group by visitor)", args...).Scan(&rep.Clicks, &rep.Unique, &rep.Returning, &rep.Humans))
+	if full {
+		rep.New = a.count("select count(*) from (select visitor"+where+" group by visitor) current where not exists (select 1 from events prior where prior.visitor=current.visitor and prior.link is not null and prior.result>=300 and prior.ts<?)", append(args, from)...)
+	}
 	_, offset := time.Unix(from, 0).In(a.loc).Zone()
 	stamp := fmt.Sprintf("ts+(%d),'unixepoch'", offset)
 	pattern := map[string]string{"hour": "%Y-%m-%d %H", "week": "%Y-W%W", "month": "%Y-%m"}[q.Get("step")]
@@ -115,6 +120,21 @@ func (a *app) report(q url.Values, full bool) report {
 	}
 	rep.Step = pattern
 	rep.Series = a.query("select strftime('"+pattern+"',"+stamp+") label,count(*) n,count(distinct visitor) u"+where+" group by label order by label limit 2000", args...)
+	if pattern == "%Y-%m-%d" && len(rep.Series) > 0 && to-from <= 366*86400 {
+		lookup := map[string]row{}
+		for _, v := range rep.Series {
+			lookup[v["label"]] = v
+		}
+		rep.Series = nil
+		for t := time.Unix(from, 0).In(a.loc); t.Unix() < to; t = t.AddDate(0, 0, 1) {
+			key := format(t.Unix())
+			v := lookup[key]
+			if v == nil {
+				v = row{"label": key, "n": "0", "u": "0"}
+			}
+			rep.Series = append(rep.Series, v)
+		}
+	}
 	rep.Top = a.query("select (select alias from links where id=e.link) label,link,count(*) n,count(distinct visitor) u"+where+" group by link order by n desc limit 12", args...)
 	rep.Recent = a.query("select ts,(select alias from links where id=e.link) alias,country,city,device,browser,os,source,domain,kind,result"+where+" order by ts desc limit 30", args...)
 	groups := "source kind device"

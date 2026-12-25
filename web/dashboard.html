@@ -1,7 +1,7 @@
 {{define "dashboard"}}{{template "head" .}}<body><div class="shell"><aside id="nav"><a href="/admin">{{template "brand" .}}</a><nav>
-{{range $group:=split "Workspace Alat Sistem"}}<small>{{$group}}</small>
-{{if eq $group "Workspace"}}{{range $k:=split "home links analytics live"}}{{template "navitem" (nav $k $.Tab)}}{{end}}
-{{else if eq $group "Alat"}}{{range $k:=split "qr tools bio monitor integrations"}}{{template "navitem" (nav $k $.Tab)}}{{end}}
+{{range $group:=split "Ruang_kerja Pengelolaan Sistem"}}<small>{{if eq $group "Ruang_kerja"}}Ruang kerja{{else}}{{$group}}{{end}}</small>
+{{if eq $group "Ruang_kerja"}}{{range $k:=split "home links analytics live"}}{{template "navitem" (nav $k $.Tab)}}{{end}}
+{{else if eq $group "Pengelolaan"}}{{range $k:=split "qr tools bio monitor integrations"}}{{template "navitem" (nav $k $.Tab)}}{{end}}
 {{else}}{{range $k:=split "system backups audit security settings"}}{{template "navitem" (nav $k $.Tab)}}{{end}}{{end}}{{end}}</nav>
 <div class="account"><span class="initial">N</span><div><strong>{{.User}}</strong><small>Administrator</small></div><form method="post">{{template "csrf" .}}<button class="plain" name="op" value="logout" title="Keluar" aria-label="Keluar">{{template "icon" "exit"}}</button></form></div></aside>
 <div class="workspace"><header><button class="plain mobile" data-menu aria-label="Navigasi">☰</button><span class="crumb">{{template "icon" "home"}} <span>/</span> {{.Title}}</span><div class="push"></div><button data-theme class="plain" title="Ganti tema" aria-label="Ganti tema">{{template "icon" "moon"}}</button><a href="/admin/edit" class="button primary">＋ Tautan baru</a></header>
@@ -31,7 +31,7 @@
 <section class="numbers">{{template "metric" (metric "links" "Total tautan" .Total)}}{{template "metric" (metric "active" "Tautan aktif" .Active)}}{{template "metric" (metric "click" "Klik periode ini" .R.Clicks)}}{{template "metric" (metric "people" "Estimasi unik" .R.Unique)}}</section>
 <div class="columns"><section>{{template "chart" .R}}</section><section><h2>Sumber teratas</h2>{{template "bars" .R.Groups.source}}</section></div>
 <section><div class="spread"><h2>Tautan teratas</h2><a href="/admin/links">Semua tautan →</a></div>{{template "top" .R.Top}}</section>
-<section><div class="spread"><h2>Aktivitas terbaru</h2><a href="/admin/live">Lihat langsung →</a></div>{{template "recent" .R.Recent}}</section><small>Total kumulatif {{.Clicks}} klik pada tautan di luar sampah.</small>{{end}}
+<section><div class="spread"><h2>Aktivitas terbaru</h2><a href="/admin/live">Lihat langsung →</a></div>{{template "recent" .R.Recent}}</section><small>Total kumulatif {{.Clicks}} klik pada tautan di luar sampah. Hari ini {{.Daily.today}} · Kemarin {{.Daily.yesterday}} · 7 hari {{.Daily.week}} · 30 hari {{.Daily.month}}</small>{{end}}
 {{define "metric"}}<div><span>{{template "icon" .Icon}}{{.Label}}</span><strong>{{.Value}}</strong></div>{{end}}
 {{define "chart"}}<div class="spread"><h2>Tren klik</h2><small>Sebelumnya {{.Previous}}</small></div><div class="legend"><i></i>Klik <i></i>Estimasi unik</div><div data-chart="{{json .Series}}" aria-label="Grafik klik dan estimasi unik">{{if not .Series}}<p class="empty">Belum ada klik pada periode ini.</p>{{end}}</div>{{end}}
 {{define "bars"}}<div class="bars">{{if .}}{{$peak:=(index . 0).n}}{{range .}}<div><span>{{.label}}</span><b>{{.n}}</b><progress value="{{.n}}" max="{{$peak}}"></progress></div>{{end}}{{else}}<p class="empty">Belum ada data.</p>{{end}}</div>{{end}}

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"strconv"
+
 	"strings"
 )
 
@@ -52,6 +52,36 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if parts[0] == "analytics" && r.Method == "GET" {
 		respond(w, 200, a.report(q, true))
+		return
+	}
+	if len(parts) == 1 && parts[0] == "import" && r.Method == "POST" {
+		var items []Link
+		dec := json.NewDecoder(r.Body)
+		dec.DisallowUnknownFields()
+		if dec.Decode(&items) != nil || len(items) == 0 || len(items) > 100 || dec.Decode(&struct{}{}) != io.EOF {
+			apiError(w, 400, "expected 1-100 links")
+			return
+		}
+		result := []map[string]any{}
+		for i, l := range items {
+			l.ID = 0
+			l.Deleted = false
+			l.Updated = 0
+			l.Enabled = true
+			item := map[string]any{"index": i}
+			if err := a.save(&l, "", false, actor); err != nil {
+				item["error"] = err.Error()
+			} else {
+				item["id"] = l.ID
+				item["url"] = a.short(&l)
+			}
+			result = append(result, item)
+		}
+		respond(w, 200, result)
+		return
+	}
+	if len(parts) == 1 && parts[0] == "export" && r.Method == "GET" {
+		export(w, a.query("select alias,dest,title,folder,tags,clicks from links where deleted=0 order by id"), "alias dest title folder tags clicks")
 		return
 	}
 	if parts[0] != "links" || len(parts) > 3 {
@@ -161,4 +191,3 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 	}
 	respond(w, status, l)
 }
-func decimal(i int) string { return strconv.Itoa(i) }

@@ -96,6 +96,10 @@ var sources = []struct{ name, host, mark string }{
 	{"Instagram", "instagram.com", "instagram"}, {"WhatsApp", "whatsapp.com", "whatsapp"}, {"TikTok", "tiktok.com", "musical_ly"}, {"Messenger", "messenger.com", "messenger"}, {"Facebook", "facebook.com", "fbav"}, {"Telegram", "t.me", "telegram"}, {"Discord", "discord.com", "discord"}, {"X/Twitter", "t.co", "twitter"}, {"X/Twitter", "x.com", "twitterbot"}, {"X/Twitter", "twitter.com", "twitter "}, {"Threads", "threads.net", "threads"}, {"Reddit", "reddit.com", "reddit"}, {"LinkedIn", "linkedin.com", "linkedin"}, {"YouTube", "youtube.com", "youtube"}, {"YouTube", "youtu.be", "youtube/"}, {"Google Search", "google.com", "gsa/"}, {"Bing", "bing.com", "bingbot"}, {"Other search", "duckduckgo.com", "duckduckgo/"}, {"Other search", "yahoo.com", "yahoo!"}}
 
 func (a *app) enrich(e *event) {
+	a.clientSignals(e)
+	a.locate(e)
+}
+func (a *app) clientSignals(e *event) {
 	if e.Kind != "" {
 		return
 	}
@@ -195,6 +199,8 @@ func (a *app) enrich(e *event) {
 	if e.UTM != "" {
 		e.Source = e.UTM
 	}
+}
+func (a *app) locate(e *event) {
 	var g geo
 	if a.city != nil && a.city.Lookup(e.IP).Decode(&g) == nil && g.Country.Code != "" {
 		e.Country = g.Country.Names["en"]

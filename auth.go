@@ -184,6 +184,13 @@ func (a *app) valid(w http.ResponseWriter, r *http.Request) bool {
 	if o := r.Header.Get("Origin"); o != "" && o != a.scheme+"://"+r.Host {
 		return false
 	}
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		if r.ParseMultipartForm(3<<20) != nil {
+			return false
+		}
+	} else if r.ParseForm() != nil {
+		return false
+	}
 	return same(a.csrf(w, r), r.PostFormValue("csrf"))
 }
 func (a *app) session(r *http.Request) string { return digest(a.get(r, "session")) }
@@ -226,6 +233,7 @@ func (a *app) login(w http.ResponseWriter, r *http.Request) {
 		}
 		a.audit("anonymous", "login", "", "failed")
 		d["Error"] = "Nama pengguna, kata sandi, atau kode tidak valid."
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(401)
 	}
 	d["OTP"] = a.count("select count(*) from admin where otp!=''") > 0

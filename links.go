@@ -88,6 +88,23 @@ func (a *app) resolve(s string) (*Link, error) {
 	if e != nil {
 		return nil, e
 	}
+	// Reapply domain policy after a configuration change, before caching.
+	if !a.destination(l.Dest) {
+		l.Enabled = false
+	}
+	for _, rule := range l.Rules {
+		if !a.destination(rule.URL) {
+			l.Enabled = false
+		}
+	}
+	for _, v := range l.Variants {
+		if !a.destination(v.URL) {
+			l.Enabled = false
+		}
+	}
+	if l.Fallback != "" && !a.destination(l.Fallback) {
+		l.Fallback = ""
+	}
 	if a.cacheSize > 0 {
 		a.cacheMu.Lock()
 		if len(a.cache) >= a.cacheSize {
@@ -102,6 +119,7 @@ func (a *app) resolve(s string) (*Link, error) {
 	return l, nil
 }
 
+var digits = regexp.MustCompile("^[0-9]{1,16}$")
 var aliasRE = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
 var domainRE = regexp.MustCompile("^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$")
 var colorRE = regexp.MustCompile("^#[a-fA-F0-9]{6}$")
@@ -266,7 +284,7 @@ func (a *app) save(l *Link, password string, clear bool, actor string) error {
 		defer a.invalidate(old.Alias)
 	}
 	defer a.invalidate(l.Alias)
-	t := time.Now().UnixMilli()
+	t := max(time.Now().UnixMilli(), l.Updated+1)
 	args := []any{l.Alias, l.Dest, l.Title, l.Folder, l.Tags, l.Fav, l.Enabled, l.Deleted, l.Starts, l.Ends, l.Cap, l.pass, encode(l.Options), t}
 	action := "link.updated"
 	if old == nil {

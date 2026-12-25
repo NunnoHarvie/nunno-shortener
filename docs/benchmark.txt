@@ -1,0 +1,8 @@
+LOAD uncached c=1 seconds=3.000 n=29787 rps=9928.9 avg=0.099 p50=0.069 p95=0.219 p99=0.336 max=20.551 errors=0 cpu=100.6 heapMiB=6.6 growthKiB=0 dropped=0
+LOAD cached c=1 seconds=3.000 n=56306 rps=18768.6 avg=0.052 p50=0.030 p95=0.104 p99=0.203 max=23.471 errors=0 cpu=100.4 heapMiB=6.9 growthKiB=0 dropped=0
+LOAD analytics c=1 seconds=3.000 n=47872 rps=15956.5 avg=0.061 p50=0.022 p95=0.105 p99=0.232 max=46.485 errors=0 cpu=99.6 heapMiB=8.3 growthKiB=19751 dropped=0
+LOAD concurrent c=16 seconds=3.000 n=96118 rps=32038.1 avg=0.498 p50=0.202 p95=0.679 p99=1.391 max=55.825 errors=0 cpu=100.4 heapMiB=8.2 growthKiB=0 dropped=0
+LOAD rules c=1 seconds=3.000 n=46854 rps=15618.0 avg=0.063 p50=0.041 p95=0.114 p99=0.209 max=22.721 errors=0 cpu=100.6 heapMiB=7.0 growthKiB=0 dropped=0
+LOAD dashboard c=16 seconds=3.000 n=40559 rps=13518.9 avg=1.182 p50=0.333 p95=2.172 p99=48.846 max=75.862 errors=0 cpu=101.5 heapMiB=8.8 growthKiB=13236 dropped=0
+LOAD workers c=16 seconds=3.020 n=55595 rps=18408.3 avg=0.867 p50=0.258 p95=1.968 p99=8.491 max=63.832 errors=0 cpu=99.7 heapMiB=9.0 growthKiB=22191 dropped=0
+LOAD large c=16 seconds=3.001 n=57699 rps=19226.1 avg=0.831 p50=0.264 p95=1.975 p99=5.690 max=67.702 errors=0 cpu=101.3 heapMiB=8.3 growthKiB=18528 dropped=0

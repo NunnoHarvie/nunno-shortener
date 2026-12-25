@@ -42,3 +42,4 @@ section>h2:first-child,section>.spread:first-child{margin-bottom:16px}.row,.line
  .linklist td .row{flex-wrap:wrap}
  .cut{max-width:100%}
 }
+[hidden]{display:none!important}.builder{margin:21px 0}.rule{padding:14px;border:1px solid var(--line);border-radius:9px}.rule .row{align-items:center;margin:0}.rule label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px;flex-direction:row-reverse}

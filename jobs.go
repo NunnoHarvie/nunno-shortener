@@ -126,8 +126,12 @@ func (a *app) monitor(ctx context.Context) {
 		case id := <-a.inspect:
 			a.inspectLink(ctx, id)
 		case <-tick.C:
+			a.checkTick.Store(now())
+			if !a.healthChecks {
+				continue
+			}
 			var id int64
-			if a.db.QueryRow("select id from links where deleted=0 and enabled=1 and checked<? order by checked limit 1", now()-int64(a.interval)*60).Scan(&id) == nil {
+			if a.db.QueryRow("select id from links where deleted=0 and enabled=1 and cap!=1 and checked<? order by checked limit 1", now()-int64(a.interval)*60).Scan(&id) == nil {
 				a.inspectLink(ctx, id)
 			}
 		}
@@ -171,6 +175,8 @@ func (a *app) sendDue(ctx context.Context) {
 		ts := str(now())
 		key := a.unseal(d["secret"])
 		if key == "" {
+			a.db.Exec("update deliveries set due=0,status=? where id=?", "Invalid encryption key", d["id"])
+			a.lostHooks.Add(1)
 			continue
 		}
 		sig := mac(key, ts+"."+d["id"]+"."+d["payload"])
@@ -196,6 +202,7 @@ func (a *app) deliver(ctx context.Context) {
 		case n := <-a.jobs:
 			a.dispatch(n)
 		case <-t.C:
+			a.hookTick.Store(now())
 			a.sendDue(ctx)
 		}
 	}
@@ -238,6 +245,7 @@ func (a *app) maintain(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+			a.maintenanceTick.Store(now())
 			if n%60 == 0 {
 				a.cleanup()
 			}
