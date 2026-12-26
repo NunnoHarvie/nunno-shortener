@@ -233,7 +233,7 @@ func (a *app) redirect(w http.ResponseWriter, r *http.Request, alias string) {
 	m := a.stripe(alias)
 	m.RLock()
 	defer m.RUnlock()
-	l, err := a.resolve(alias)
+	l, err := a.resolve(r.Host, alias)
 	if err != nil && err != sql.ErrNoRows {
 		a.fail(w, 500, "Penyimpanan tidak tersedia")
 		return

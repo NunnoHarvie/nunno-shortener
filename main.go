@@ -27,7 +27,8 @@ import (
 //go:embed web/* migrations/* docs/openapi.yaml
 var files embed.FS
 
-const version = "0.1.0"
+const version = "0.2.0"
+const schemaVersion = 3
 
 func env(k, d string) string {
 	if s := os.Getenv(k); s != "" {
@@ -156,6 +157,58 @@ func database(path string) *sql.DB {
 	db.SetMaxOpenConns(6)
 	return db
 }
+func migrate(db *sql.DB, version int64) (err error) {
+	script, err := files.ReadFile(fmt.Sprintf("migrations/%03d.sql", version))
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if version == 3 {
+		// DROP TABLE links would otherwise cascade to clicks, shares and history.
+		if _, err = conn.ExecContext(ctx, "PRAGMA foreign_keys=OFF"); err != nil {
+			return err
+		}
+		defer func() {
+			_, enableErr := conn.ExecContext(ctx, "PRAGMA foreign_keys=ON")
+			if err == nil {
+				err = enableErr
+			}
+		}()
+	}
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if version == 3 {
+		var enabled int
+		if err = tx.QueryRow("PRAGMA foreign_keys").Scan(&enabled); err != nil {
+			return err
+		}
+		if enabled != 0 {
+			return fmt.Errorf("cannot safely rebuild links with cascade actions enabled")
+		}
+	}
+	if _, err = tx.Exec(string(script)); err != nil {
+		return err
+	}
+	if version == 3 {
+		var broken int
+		if err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_check)").Scan(&broken); err != nil {
+			return err
+		}
+		if broken != 0 {
+			return fmt.Errorf("link migration would leave invalid references")
+		}
+	}
+	return tx.Commit()
+}
+
 func openApp(c config) *app {
 	for _, d := range []string{"uploads", "backups", "geoip"} {
 		check(os.MkdirAll(filepath.Join(c.dir, d), 0700))
@@ -167,19 +220,15 @@ func openApp(c config) *app {
 		panic("WAL required")
 	}
 	schema := a.count("pragma user_version")
-	if schema > 2 {
+	if schema > schemaVersion {
 		panic("Unsupported schema")
 	}
-	for version := schema + 1; version <= 2; version++ {
-		b, e := files.ReadFile(fmt.Sprintf("migrations/%03d.sql", version))
-		check(e)
-		tx, e := a.db.Begin()
-		check(e)
-		if _, e = tx.Exec(string(b)); e != nil {
-			tx.Rollback()
-			check(e)
-		}
-		check(tx.Commit())
+	if schema > 0 && schema < 3 {
+		_, err := a.snapshot("pre-migration-v3")
+		check(err)
+	}
+	for version := schema + 1; version <= schemaVersion; version++ {
+		check(migrate(a.db, version))
 	}
 	if a.count("select count(*) from admin") == 0 {
 		name, pass := os.Getenv("ADMIN_USERNAME"), os.Getenv("ADMIN_INITIAL_PASSWORD")
@@ -190,7 +239,7 @@ func openApp(c config) *app {
 		check(e)
 	}
 	var e error
-	a.lookup, e = a.db.Prepare(selectLink + " WHERE alias=?")
+	a.lookup, e = a.db.Prepare(selectLink + " WHERE alias=? AND (domain=? OR legacy_shared=1)")
 	check(e)
 	b := Brand{Name: env("APP_NAME", "Nunno Shortener"), Color: "#4856dc"}
 	var raw string

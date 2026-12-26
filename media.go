@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 func (a *app) upload(r *http.Request, key, prev string) (string, error) {
@@ -55,9 +56,11 @@ func light(c color.RGBA) int { return (299*int(c.R) + 587*int(c.G) + 114*int(c.B
 func (a *app) qr(w http.ResponseWriter, r *http.Request, l *Link) {
 	q := r.URL.Query()
 	domain := q.Get("domain")
-	if domain == "" {
-		domain = l.Domain
+	if domain != "" && !strings.EqualFold(domain, l.Domain) {
+		apiError(w, 422, "Gunakan domain yang tersimpan pada tautan ini")
+		return
 	}
+	domain = l.Domain
 	size := int(integer(q.Get("size")))
 	if size == 0 {
 		size = 512

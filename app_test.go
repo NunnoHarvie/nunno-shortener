@@ -215,7 +215,8 @@ func TestAPIAndQR(t *testing.T) {
 		t.Fatal("password exposed")
 	}
 	expect(t, call("PATCH", "links/1", "secret", `{"ID":2,"Title":"changed"}`), 200)
-	expect(t, call("GET", "links/1/qr?domain=s.local", "secret", ""), 200)
+	expect(t, call("GET", "links/1/qr?domain=s.local", "secret", ""), 422)
+	expect(t, call("GET", "links/1/qr?domain=test.local", "secret", ""), 200)
 	if !strings.Contains(call("GET", "links/1/qr?format=svg", "secret", "").Body.String(), "<svg") {
 		t.Fatal("SVG")
 	}
@@ -356,7 +357,7 @@ func TestHostsAndHealth(t *testing.T) {
 	for _, v := range []struct {
 		host, path string
 		status     int
-	}{{"s.local", "/demo", 302}, {"s.local", "/admin", 403}, {"bad.local", "/demo", 400}, {"bad.local", "/readyz", 200}} {
+	}{{"test.local", "/demo", 302}, {"s.local", "/demo", 404}, {"s.local", "/admin", 403}, {"bad.local", "/demo", 400}, {"bad.local", "/readyz", 200}} {
 		t.Run(fmt.Sprint(v.status), func(t *testing.T) {
 			r := httptest.NewRequest("GET", "https://"+v.host+v.path, nil)
 			w := httptest.NewRecorder()

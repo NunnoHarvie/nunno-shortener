@@ -1,6 +1,6 @@
 # Nunno Shortener
 
-Pemendek tautan pribadi dengan satu akun administrator. Satu binary Go menyajikan redirect, dashboard bahasa Indonesia, API v1 dan aset lokal. SQLite memakai WAL. Domain utama dan sekunder berbagi alias. Tidak ada pendaftaran umum.
+Pemendek tautan pribadi dengan satu akun administrator. Satu binary Go menyajikan redirect, dashboard bahasa Indonesia, API v1 dan aset lokal. SQLite memakai WAL. Alias unik per domain. Misalnya, kedua domain dapat memakai /brownies dengan tujuan dan statistik masing-masing. Tidak ada pendaftaran umum.
 
 ## Menjalankan secara lokal
 
@@ -38,7 +38,7 @@ Compose memakai volume terpisah dari `data/` lokal. Jalankan satu server pada po
 1. Tempel URL di Ringkasan, pilih domain dan tekan Persingkat. Di editor, atur alias, folder, tag, masa aktif, batas klik dan aturan. Salin URL atau unduh QR.
 2. Buka Tautan untuk mencari dan mengubah tujuan. Nonaktif berarti arsip. Sampah dapat dipulihkan. Penghapusan permanen memerlukan alias persis dan menghapus riwayat terkait.
 3. Buka Analitik untuk membandingkan ID, sumber, kampanye dan varian. Gunakan Aktivitas langsung untuk melihat event baru. Laporan CSV dan PDF mengikuti filter yang sudah diterapkan.
-4. UTM & CSV mengelola preset dan impor. Format CSV minimal `alias,dest`, dilanjutkan `title,folder,tags`. Batas 499 baris data dengan header. Baris sebelum kesalahan tetap disimpan. Ekspor CSV adalah daftar tautan, bukan cadangan lengkap.
+4. UTM & CSV mengelola preset dan impor. Format CSV minimal `alias,dest`, dilanjutkan `title,folder,tags,domain`. Tanpa kolom `domain` impor memakai host APP_BASE_URL. Batas 499 baris data dengan header. Baris sebelum kesalahan tetap disimpan. Ekspor CSV adalah daftar tautan, bukan cadangan lengkap.
 5. Integrasi mengelola kunci API dan webhook. Pengaturan menampilkan konfigurasi runtime. Admin juga dapat mengganti identitas merek dan menjalankan pembersihan retensi.
 
 ## Struktur dan bukti

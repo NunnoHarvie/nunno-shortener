@@ -19,7 +19,7 @@ func verify(path string) error {
 	defer db.Close()
 	var s string
 	var v int
-	if db.QueryRow("pragma integrity_check").Scan(&s) != nil || s != "ok" || db.QueryRow("pragma user_version").Scan(&v) != nil || (v < 1 || v > 2) {
+	if db.QueryRow("pragma integrity_check").Scan(&s) != nil || s != "ok" || db.QueryRow("pragma user_version").Scan(&v) != nil || (v < 1 || v > schemaVersion) {
 		return errors.New("invalid snapshot")
 	}
 	return nil

@@ -81,7 +81,7 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(parts) == 1 && parts[0] == "export" && r.Method == "GET" {
-		export(w, a.query("select alias,dest,title,folder,tags,clicks from links where deleted=0 order by id"), "alias dest title folder tags clicks")
+		export(w, a.query("select alias,dest,title,folder,tags,clicks,domain from links where deleted=0 order by id"), "alias dest title folder tags clicks domain")
 		return
 	}
 	if parts[0] != "links" || len(parts) > 3 {

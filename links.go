@@ -73,10 +73,19 @@ func (a *app) stripe(s string) *sync.RWMutex {
 	}
 	return &a.stripes[i%128]
 }
-func (a *app) invalidate(s string) { a.cacheMu.Lock(); delete(a.cache, s); a.cacheMu.Unlock() }
+func (a *app) invalidate(alias string) {
+	a.cacheMu.Lock()
+	defer a.cacheMu.Unlock()
+	// A write can retire a shared route cached under any allowed host.
+	for _, host := range a.hosts {
+		delete(a.cache, strings.ToLower(host)+"/"+alias)
+	}
+}
 
 // Caller holds the alias stripe until the redirect decision is committed.
-func (a *app) resolve(s string) (*Link, error) {
+func (a *app) resolve(host, alias string) (*Link, error) {
+	host = strings.ToLower(host)
+	s := host + "/" + alias
 	a.cacheMu.RLock()
 	l := a.cache[s]
 	a.cacheMu.RUnlock()
@@ -84,7 +93,7 @@ func (a *app) resolve(s string) (*Link, error) {
 		a.hits.Add(1)
 		return l, nil
 	}
-	l, e := readLink(a.lookup.QueryRow(s))
+	l, e := readLink(a.lookup.QueryRow(alias, host))
 	if e != nil {
 		return nil, e
 	}
@@ -186,6 +195,7 @@ func (a *app) validate(l *Link) error {
 		u, _ := url.Parse(a.base)
 		l.Domain = u.Host
 	}
+	l.Domain = strings.ToLower(l.Domain)
 	if !a.allowed(l.Domain) || !a.destination(l.Dest) || l.Fallback != "" && !a.destination(l.Fallback) {
 		return errors.New("Periksa URL, domain, dan daftar blokir")
 	}
@@ -304,7 +314,10 @@ func (a *app) save(l *Link, password string, clear bool, actor string) error {
 		_, e = a.db.Exec("update links set alias=?,dest=?,title=?,folder=?,tags=?,fav=?,enabled=?,deleted=?,starts=?,ends=?,cap=?,pass=?,opts=?,updated=?,checked=case when dest!=? then 0 else checked end,healthy=case when dest!=? then 0 else healthy end,failures=case when dest!=? then 0 else failures end,status=case when dest!=? then 'Unknown' else status end,expired_sent=case when ends!=? then 0 else expired_sent end where id=?", append(args, l.Dest, l.Dest, l.Dest, l.Dest, l.Ends, l.ID)...)
 	}
 	if e != nil {
-		return errors.New("Alias sudah dipakai atau penyimpanan gagal")
+		if strings.Contains(e.Error(), "UNIQUE constraint failed: links.alias, links.domain") {
+			return fmt.Errorf("Alias /%s sudah dipakai di %s. Periksa juga Sampah.", l.Alias, l.Domain)
+		}
+		return errors.New("Penyimpanan tautan gagal")
 	}
 	l.Updated = t
 	l.Protected = l.pass != ""

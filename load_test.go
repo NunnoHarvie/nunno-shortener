@@ -52,7 +52,7 @@ func TestLoad(t *testing.T) {
 				check(a.save(l, "", false, "bench"))
 			}
 			if name == "large" || name == "dashboard" {
-				_, e := a.db.Exec("WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<10000) INSERT INTO links(alias,dest,title,folder,tags,fav,enabled,starts,ends,cap,opts,created,updated) SELECT 'seed'||i,'https://example.org','seed','','',0,1,0,0,0,'{}',unixepoch(),unixepoch() FROM seq")
+				_, e := a.db.Exec("WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<10000) INSERT INTO links(alias,dest,title,folder,tags,fav,enabled,starts,ends,cap,opts,created,updated) SELECT 'seed'||i,'https://example.org','seed','','',0,1,0,0,0,'{\"Domain\":\"test.local\"}',unixepoch(),unixepoch() FROM seq")
 				check(e)
 				_, e = a.db.Exec("WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<100000) INSERT INTO events(link,ts,visitor,domain,kind,result,device,source) SELECT 1+i%10000,unixepoch()-i,'v'||(i%30000),'test.local','Human',302,'Desktop','Direct/Unknown' FROM seq")
 				check(e)

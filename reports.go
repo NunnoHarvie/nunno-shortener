@@ -135,7 +135,7 @@ func (a *app) report(q url.Values, full bool) report {
 			rep.Series = append(rep.Series, v)
 		}
 	}
-	rep.Top = a.query("select (select alias from links where id=e.link) label,link,count(*) n,count(distinct visitor) u"+where+" group by link order by n desc limit 12", args...)
+	rep.Top = a.query("select (select domain||'/'||alias from links where id=e.link) label,link,count(*) n,count(distinct visitor) u"+where+" group by link order by n desc limit 12", args...)
 	rep.Recent = a.query("select ts,(select alias from links where id=e.link) alias,country,city,device,browser,os,source,domain,kind,result"+where+" order by ts desc limit 30", args...)
 	groups := "source kind device"
 	if full {
@@ -241,7 +241,7 @@ func (a *app) listing(q url.Values) ([]*Link, int64) {
 		where += " AND enabled AND starts<=unixepoch() AND (ends=0 OR ends>unixepoch()) AND (cap=0 OR cap>used)"
 	}
 	if v := q.Get("q"); v != "" {
-		where += " AND instr(lower(alias||' '||title||' '||dest||' '||tags||' '||folder),lower(?))>0"
+		where += " AND instr(lower(domain||'/'||alias||' '||title||' '||dest||' '||tags||' '||folder),lower(?))>0"
 		args = append(args, v)
 	}
 	if v := q.Get("folder"); v != "" {

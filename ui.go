@@ -146,7 +146,7 @@ func (a *app) dashboard(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if tab == "qr" && id == 0 {
-			d["Choices"] = a.query("select id,alias from links where deleted=0 order by id desc limit 500")
+			d["Choices"] = a.query("select id,domain,alias from links where deleted=0 order by id desc limit 500")
 		}
 		if draft, ok := d["Draft"]; ok {
 			l = draft.(*Link)
@@ -154,14 +154,14 @@ func (a *app) dashboard(w http.ResponseWriter, r *http.Request) {
 		d["L"] = l
 	case "analytics":
 		d["R"] = a.report(q, true)
-		d["Choices"] = a.query("select id,alias from links order by id desc limit 300")
+		d["Choices"] = a.query("select id,domain,alias from links order by id desc limit 300")
 	case "live":
-		d["Recent"] = a.query("select ts,alias,country,city,device,browser,os,source,domain,kind,result from events e join links l on l.id=e.link order by ts desc limit 40")
+		d["Recent"] = a.query("select ts,alias,country,city,device,browser,os,source,e.domain,kind,result from events e join links l on l.id=e.link order by ts desc limit 40")
 	case "report":
 		a.exportReport(w, r)
 		return
 	case "csv":
-		export(w, a.query("select alias,dest,title,folder,tags,clicks from links where deleted=0 order by id"), "alias dest title folder tags clicks")
+		export(w, a.query("select alias,dest,title,folder,tags,clicks,domain from links where deleted=0 order by id"), "alias dest title folder tags clicks domain")
 		return
 	case "tools":
 		d["Presets"] = a.query("select substr(k,8) name,v from settings where k like 'preset:%'")

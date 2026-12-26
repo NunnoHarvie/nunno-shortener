@@ -23,7 +23,7 @@ all('form[method=post]').forEach(f=>f.addEventListener('submit',e=>{
 function toast(msg){const t=document.createElement('div');t.className='toast';t.role='status';t.textContent=msg;document.body.append(t);setTimeout(()=>t.remove(),2500)}
 setTimeout(()=>$('.toast')?.remove(),2600);
 async function copy(s){try{await navigator.clipboard.writeText(s);toast('Disalin')}catch{prompt('Salin URL',s)}}
-all('[data-copy]').forEach(b=>b.onclick=()=>copy(b.dataset.alias?new URL(b.dataset.copy).protocol+'//'+$('#copy-domain').value+'/'+b.dataset.alias:b.dataset.copy));
+all('[data-copy]').forEach(b=>b.onclick=()=>copy(b.dataset.copy));
 const live=$('#live');
 if(live)setInterval(async()=>{if(document.hidden)return;try{const r=await fetch(location.href);if(r.redirected)return location.reload();const page=new DOMParser().parseFromString(await r.text(),'text/html');const t=page.querySelector('#live tbody');if(t)live.querySelector('tbody').replaceWith(t)}catch{}},8000);
 const qr=$('#qr');

@@ -175,6 +175,7 @@ func (a *app) action(w http.ResponseWriter, r *http.Request, d page, user string
 		defer file.Close()
 		in := csv.NewReader(file)
 		in.FieldsPerRecord = -1
+		domainColumn := -1
 		for i := 0; i <= 500; i++ {
 			v, err := in.Read()
 			if err == io.EOF {
@@ -184,10 +185,20 @@ func (a *app) action(w http.ResponseWriter, r *http.Request, d page, user string
 				return "", fmt.Errorf("CSV tidak valid pada baris %d. Baris sebelumnya disimpan", i+1)
 			}
 			if i == 0 && v[1] == "dest" {
+				domainColumn = slices.Index(v, "domain")
 				continue
+			}
+			domain := ""
+			if domainColumn >= 0 {
+				if domainColumn >= len(v) || strings.TrimSpace(v[domainColumn]) == "" {
+					return "", fmt.Errorf("Domain kosong pada baris %d", i+1)
+				}
+				domain = strings.TrimSpace(v[domainColumn])
+				v = slices.Delete(v, domainColumn, domainColumn+1)
 			}
 			v = append(v, "", "", "")
 			l := &Link{Alias: v[0], Dest: v[1], Title: v[2], Folder: v[3], Tags: v[4], Enabled: true}
+			l.Domain = domain
 			if e = a.save(l, "", false, user); e != nil {
 				return "", fmt.Errorf("Baris %d · %w", i+1, e)
 			}

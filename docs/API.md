@@ -30,7 +30,7 @@ curl -fsS "$base/links" -H "Authorization: Bearer $NUNNO_KEY" \
 curl -fsS "$base/links?page=1&sort=clicks" -H "Authorization: Bearer $NUNNO_KEY"
 curl -fsS "$base/links/1" -X PATCH -H "Authorization: Bearer $NUNNO_KEY" \
   -H 'Content-Type: application/json' -d '{"Forward":"allow","Allow":"utm_source,utm_campaign"}'
-curl -fsS "$base/links/1/qr?format=svg&domain=s.nno.my.id" -H "Authorization: Bearer $NUNNO_KEY" -o produk.svg
+curl -fsS "$base/links/1/qr?format=svg&domain=s.nunno.my.id" -H "Authorization: Bearer $NUNNO_KEY" -o produk.svg
 ```
 
 Contoh Python tanpa dependensi.
@@ -46,11 +46,11 @@ with urllib.request.urlopen(req, timeout=30) as response:
 
 ## Data dan filter
 
-- Dest wajib HTTP(S). Alias opsional. Domain diambil dari daftar izin. Field tambahan Title, Description, Notes, Tags (teks dipisahkan koma), Folder, Fav, Enabled, Redirect (302/301/307/308), Password (6–72 byte), ClearPassword, Starts, Ends, Cap, Fallback, AutoFallback, Forward (off/all/allow), Allow, Collision (preserve/replace/append), Sticky, ExperimentStart, ExperimentEnd, Rules, Variants, Preview, PreviewTitle, Image. Timestamp input berupa Unix detik, nol untuk tanpa batas. Cap=1 mengaktifkan konfirmasi sekali pakai. Unggah gambar lewat dashboard.
+- Dest wajib HTTP(S). Alias opsional. Domain diambil dari daftar izin. Alias harus unik dalam satu domain. Tanpa Domain, tautan baru memakai host APP_BASE_URL. Field tambahan Title, Description, Notes, Tags (teks dipisahkan koma), Folder, Fav, Enabled, Redirect (302/301/307/308), Password (6–72 byte), ClearPassword, Starts, Ends, Cap, Fallback, AutoFallback, Forward (off/all/allow), Allow, Collision (preserve/replace/append), Sticky, ExperimentStart, ExperimentEnd, Rules, Variants, Preview, PreviewTitle, Image. Timestamp input berupa Unix detik, nol untuk tanpa batas. Cap=1 mengaktifkan konfirmasi sekali pakai. Unggah gambar lewat dashboard.
 - Contoh Rules berupa `[{"Name":"Ponsel","Op":"AND","URL":"https://example.org/m","Conditions":[{"Field":"os","Value":"Android"},{"Field":"country","Value":"ID"}]}]`. Disabled opsional. Field mendukung country, region, device, os, browser, language, app, source, domain, day (Monday), time (08:00/17:00), date (2026-01-01/2026-12-31), query.nama dan utm_source atau kunci UTM lain. Pencocokan teks penuh, kapital diabaikan. Aturan pertama yang cocok menang. Waktu lokal aplikasi.
 - Variants berupa `[{"Name":"A","URL":"https://example.org/a","Weight":60},{"Name":"B","URL":"https://example.org/b","Weight":40}]`. Jumlah Weight aktif harus 100. Ubah Disabled dan bobot dalam satu permintaan.
 - List memakai q, folder, tag, view (fav, active, archive, deleted), sort (clicks, title, last, old, updated), page. Analytics memakai link (hingga 50 ID terpisah koma), from dan to (YYYY-MM-DD inklusif), days (default 7), human=1, step (hour/week/month atau harian), country, code, device, source, campaign, medium, domain, kind, browser, os, variant, rule. Filter string harus sama dengan nilai yang tercatat.
-- QR menerima domain, format=png atau svg, size 160–2048, level L/M/Q/H, fg dan bg berupa warna heksadesimal dengan `#` di-encode sebagai `%23`. logo=1 menggunakan logo merek dengan koreksi H. QR selalu berisi URL pendek. Validasi kontras tidak menjamin semua kamera berhasil membaca.
+- QR hanya menerima domain milik tautan, format=png atau svg, size 160–2048, level L/M/Q/H, fg dan bg berupa warna heksadesimal dengan `#` di-encode sebagai `%23`. logo=1 menggunakan logo merek dengan koreksi H. QR selalu berisi URL pendek. Validasi kontras tidak menjamin semua kamera berhasil membaca.
 
 ## Webhook
 
