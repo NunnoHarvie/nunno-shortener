@@ -103,6 +103,9 @@ func (a *app) second(enc, code string) bool {
 	return n == 1
 }
 func (a *app) trusted(ip netip.Addr) bool {
+	if proxy := a.proxyIP.Load(); proxy != nil && *proxy == ip {
+		return true
+	}
 	for _, p := range a.proxies {
 		if p.Contains(ip) {
 			return true
@@ -115,7 +118,7 @@ func (a *app) ip(r *http.Request) netip.Addr {
 	ip, _ := netip.ParseAddr(h)
 	ip = ip.Unmap()
 	if a.trusted(ip) {
-		parts := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
+		parts := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
 		for i := len(parts) - 1; i >= 0 && a.trusted(ip); i-- {
 			v, e := netip.ParseAddr(strings.TrimSpace(parts[i]))
 			if e != nil {

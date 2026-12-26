@@ -201,6 +201,8 @@ func (a *app) clientSignals(e *event) {
 	}
 }
 func (a *app) locate(e *event) {
+	a.geoMu.RLock()
+	defer a.geoMu.RUnlock()
 	var g geo
 	if a.city != nil && a.city.Lookup(e.IP).Decode(&g) == nil && g.Country.Code != "" {
 		e.Country = g.Country.Names["en"]

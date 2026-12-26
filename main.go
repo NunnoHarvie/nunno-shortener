@@ -61,6 +61,7 @@ func list(s string) []string {
 }
 
 type config struct {
+	dbip, coolifyProxy                                                                                                        bool
 	base, scheme, admin, path, dir, key, secret, salt, port                                                                   string
 	hosts, blocked                                                                                                            []string
 	proxies                                                                                                                   []netip.Prefix
@@ -71,6 +72,8 @@ type config struct {
 type stats struct{ requests, errors, redirects, nanos, dropped, hits, lostHooks, batches, workerTick atomic.Int64 }
 type app struct {
 	config
+	geoMu     sync.RWMutex
+	proxyIP   atomic.Pointer[netip.Addr]
 	db        *sql.DB
 	lookup    *sql.Stmt
 	cacheMu   sync.RWMutex
@@ -97,6 +100,8 @@ type Brand struct{ Name, Logo, Icon, Color, Title, Image string }
 
 func loadConfig() config {
 	c := config{base: strings.TrimSuffix(os.Getenv("APP_BASE_URL"), "/"), hosts: list(os.Getenv("APP_ALLOWED_HOSTS")), path: env("DATABASE_PATH", "data/nunno.db"), port: env("APP_PORT", "8080"), secret: os.Getenv("SESSION_SECRET"), key: os.Getenv("ENCRYPTION_KEY"), salt: os.Getenv("ANALYTICS_HASH_SECRET"), blocked: list(os.Getenv("BLOCKED_DOMAINS")), analytics: flag("ANALYTICS_ENABLED", true), backup: flag("BACKUP_ENABLED", true), healthChecks: flag("HEALTH_ENABLED", true), maintenance: flag("MAINTENANCE", false), retention: num("ANALYTICS_RETENTION_DAYS", 90), auditDays: num("AUDIT_RETENTION_DAYS", 180), backupDays: num("BACKUP_RETENTION_DAYS", 7), backupHours: num("BACKUP_INTERVAL_HOURS", 24), aliasLen: num("ALIAS_LENGTH", 7), cacheSize: num("CACHE_SIZE", 4096), interval: num("HEALTH_INTERVAL_MIN", 60), timeout: num("OUTBOUND_TIMEOUT_SEC", 8), threshold: num("ANOMALY_THRESHOLD", 100), milestone: num("CLICK_MILESTONE", 1000), sessionHours: num("SESSION_HOURS", 12)}
+	c.dbip = flag("GEOIP_DBIP_LITE", false)
+	c.coolifyProxy = flag("TRUSTED_COOLIFY_PROXY", false)
 	u, e := url.Parse(c.base)
 	check(e)
 	c.scheme = u.Scheme
@@ -194,8 +199,8 @@ func openApp(c config) *app {
 	}
 	a.brand.Store(&b)
 	a.tpl = a.templates()
-	a.city = geoOpen(env("GEOIP_CITY_DB_PATH", filepath.Join(c.dir, "geoip", "City.mmdb")))
-	a.asn = geoOpen(env("GEOIP_ASN_DB_PATH", filepath.Join(c.dir, "geoip", "ASN.mmdb")))
+	a.city = geoOpen(a.geoPath("City"))
+	a.asn = geoOpen(a.geoPath("ASN"))
 	return a
 }
 func (a *app) count(q string, args ...any) int64 {
@@ -213,6 +218,16 @@ func (a *app) close() {
 	}
 }
 func (a *app) workers(ctx context.Context) {
+	if a.coolifyProxy {
+		a.refreshProxy(ctx)
+		a.wg.Go(func() { periodic(ctx, time.Minute, a.refreshProxy) })
+	}
+	if a.dbip {
+		a.wg.Go(func() {
+			a.refreshGeo(ctx)
+			periodic(ctx, 12*time.Hour, a.refreshGeo)
+		})
+	}
 	for _, f := range []func(context.Context){a.collect, a.deliver, a.maintain, a.monitor} {
 		a.wg.Go(func() {
 			for ctx.Err() == nil {

@@ -22,7 +22,8 @@
 {{else if eq .Tab "backups"}}{{template "backups" .}}
 {{else if eq .Tab "audit"}}{{template "audit" .}}
 {{else if eq .Tab "system"}}<section class="grid">{{range $k,$v:=.Stats}}<div><small>{{$k}}</small><h2>{{$v}}</h2></div>{{end}}</section><section><h2>Dugaan anomali</h2>{{range .Alerts}}<p>{{stamp .ts}} · {{.resource}}</p>{{else}}Belum ada sinyal.{{end}}</section>{{end}}
-</main></div></div></body></html>{{end}}
+{{template "geoCredit" .}}</main></div></div></body></html>{{end}}
+{{define "geoCredit"}}{{if .DBIP}}<footer><small>Lokasi perkiraan · <a href="https://db-ip.com/" rel="noreferrer">IP Geolocation by DB-IP</a> · <a href="https://creativecommons.org/licenses/by/4.0/" rel="noreferrer">CC BY 4.0</a></small></footer>{{end}}{{end}}
 {{define "navitem"}}<a href="/admin{{if .Key}}/{{.Key}}{{end}}" {{if .Active}}aria-current="page"{{end}}>{{template "icon" .Icon}}{{.Label}}</a>{{end}}
 {{define "domains"}}{{range .Hosts}}<option {{if and $.L (eq $.L.Domain .)}}selected{{end}}>{{.}}</option>{{end}}{{end}}
 {{define "pager"}}<div class="row">{{if gt .Page 1}}<a href="{{param .Q "page" (fmt (plus .Page -1))}}">← Kembali</a>{{end}} Halaman {{.Page}} {{if .More}}<a href="{{param .Q "page" (fmt (plus .Page 1))}}">Berikutnya →</a>{{end}}</div>{{end}}

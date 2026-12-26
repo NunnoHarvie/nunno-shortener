@@ -65,6 +65,7 @@ func (a *app) render(w http.ResponseWriter, r *http.Request, name string, d page
 		d["Origin"] = a.scheme + "://" + r.Host
 	}
 	d["Brand"] = a.brand.Load()
+	d["DBIP"] = a.dbip
 	d["Base"] = a.base
 	d["Hosts"] = a.hosts
 	d["TZ"] = a.loc.String()
@@ -199,15 +200,18 @@ func (a *app) dashboard(w http.ResponseWriter, r *http.Request) {
 		d["Blocked"] = a.blocked
 		d["Retention"] = a.retention
 		d["Analytics"] = a.analytics
-		d["City"] = geoInfo(a.city)
-		d["ASN"] = geoInfo(a.asn)
+		d["City"], d["ASN"] = a.geoStatus()
 	case "audit":
 		where := " where instr(lower(action||' '||actor||' '||resource),lower(?))>0 and (?='' or result=?)"
 		args := []any{q.Get("q"), q.Get("result"), q.Get("result")}
 		d["Audit"] = a.query("select * from audit"+where+" order by id desc limit 40 offset ?", append(args, (pageNum(q)-1)*40)...)
 		d["More"] = a.count("select count(*) from audit"+where, args...) > int64(pageNum(q)*40)
 	case "system":
-		d["Stats"] = a.metrics()
+		stats := a.metrics()
+		if a.coolifyProxy {
+			stats["Proxy Coolify"] = a.proxyStatus(r)
+		}
+		d["Stats"] = stats
 		d["Alerts"] = a.query("select ts,resource from audit where action='traffic.anomaly' order by id desc limit 10")
 	case "backups":
 		if s := q.Get("download"); s != "" && filepath.IsLocal(s) && a.count("select count(*) from backups where name=?", s) == 1 {
@@ -226,6 +230,7 @@ func (a *app) dashboard(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, "dashboard", d)
 }
 func (a *app) metrics() map[string]any {
+	city, asn := a.geoStatus()
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
 	up := time.Since(a.started)
@@ -239,7 +244,7 @@ func (a *app) metrics() map[string]any {
 		return nil
 	})
 	st, _ := os.Stat(a.path)
-	return map[string]any{"Versi": version, "Go": runtime.Version(), "Uptime": up.Round(time.Second), "Heap MiB": m.Alloc >> 20, "CPU cgroup": a.cpuLoad(), "RSS": rss(), "Worker webhook": a.date(a.hookTick.Load()), "Worker monitor": a.date(a.checkTick.Load()), "Worker perawatan": a.date(a.maintenanceTick.Load()), "Error internal (%)": fmt.Sprintf("%.3f", 100*float64(a.errors.Load())/float64(max(1, a.requests.Load()))), "Goroutine": runtime.NumGoroutine(), "Penyimpanan MiB": size >> 20, "SQLite KiB": st.Size() >> 10, "Tautan": a.count("select count(*) from links"), "Event": a.count("select count(*) from events"), "Request/detik": fmt.Sprintf("%.2f", float64(a.requests.Load())/up.Seconds()), "Redirect rata-rata µs": a.nanos.Load() / max(1, a.redirects.Load()) / 1000, "Cache hit": a.hits.Load(), "Error internal": a.errors.Load(), "Antrean analitik": len(a.queue), "Event hilang": a.dropped.Load(), "Batch": a.batches.Load(), "Worker analitik": a.date(a.workerTick.Load()), "Webhook pending": a.count("select count(*) from deliveries where due>0") + int64(len(a.jobs)), "Webhook hilang": a.lostHooks.Load(), "Backup": a.date(a.count("select coalesce(max(ts),0) from backups")), "Pemeriksaan": a.date(a.count("select coalesce(max(checked),0) from links")), "City": geoInfo(a.city), "ASN": geoInfo(a.asn)}
+	return map[string]any{"Versi": version, "Go": runtime.Version(), "Uptime": up.Round(time.Second), "Heap MiB": m.Alloc >> 20, "CPU cgroup": a.cpuLoad(), "RSS": rss(), "Worker webhook": a.date(a.hookTick.Load()), "Worker monitor": a.date(a.checkTick.Load()), "Worker perawatan": a.date(a.maintenanceTick.Load()), "Error internal (%)": fmt.Sprintf("%.3f", 100*float64(a.errors.Load())/float64(max(1, a.requests.Load()))), "Goroutine": runtime.NumGoroutine(), "Penyimpanan MiB": size >> 20, "SQLite KiB": st.Size() >> 10, "Tautan": a.count("select count(*) from links"), "Event": a.count("select count(*) from events"), "Request/detik": fmt.Sprintf("%.2f", float64(a.requests.Load())/up.Seconds()), "Redirect rata-rata µs": a.nanos.Load() / max(1, a.redirects.Load()) / 1000, "Cache hit": a.hits.Load(), "Error internal": a.errors.Load(), "Antrean analitik": len(a.queue), "Event hilang": a.dropped.Load(), "Batch": a.batches.Load(), "Worker analitik": a.date(a.workerTick.Load()), "Webhook pending": a.count("select count(*) from deliveries where due>0") + int64(len(a.jobs)), "Webhook hilang": a.lostHooks.Load(), "Backup": a.date(a.count("select coalesce(max(ts),0) from backups")), "Pemeriksaan": a.date(a.count("select coalesce(max(checked),0) from links")), "City": city, "ASN": asn}
 }
 
 func nav(key, tab string) page {
